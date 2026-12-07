@@ -4,10 +4,32 @@
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { BLOB_MISSING_ERROR, blobAccess, isHosted, usesBlobStorage } from "./hosting";
+import { BLOB_MISSING_ERROR, blobCredentials, configuredBlobAccess, isHosted, usesBlobStorage } from "./hosting";
 
 async function blob() {
   return import("@vercel/blob");
+}
+
+type Access = "public" | "private";
+
+// A store is either public or private, and calls must say which. Unless
+// BLOB_ACCESS pins it, try private first and remember whichever works.
+let learnedAccess: Access | null = null;
+
+function accessOrder(): Access[] {
+  const pinned = configuredBlobAccess() || learnedAccess;
+  return pinned ? [pinned] : ["private", "public"];
+}
+
+function isAccessMismatch(e: unknown): boolean {
+  return e instanceof Error && /(access|public|private)/i.test(e.message);
+}
+
+/** Token or store id, passed explicitly so prefixed variable names work too. */
+function credentialOptions() {
+  const credentials = blobCredentials();
+  if (!credentials) throw new Error(BLOB_MISSING_ERROR);
+  return credentials;
 }
 
 // Not traced: the files these routes read are listed in next.config.mjs
@@ -32,13 +54,18 @@ async function readLocal(file: string): Promise<Buffer | null> {
 export async function readStored(relative: string, base: "root" | "public"): Promise<Buffer | null> {
   if (usesBlobStorage()) {
     const { get } = await blob();
-    // useCache:false reads origin storage: a save is visible to the next load immediately.
-    const result = await get(relative, { access: blobAccess(), useCache: false }).catch((e: unknown) => {
-      if (e instanceof Error && /not.?found/i.test(e.name + e.message)) return null;
-      throw e;
-    });
-    if (result?.statusCode === 200 && result.stream) {
-      return Buffer.from(await new Response(result.stream).arrayBuffer());
+    const order = accessOrder();
+    for (const access of order) {
+      // useCache:false reads origin storage: a save is visible to the next load immediately.
+      const result = await get(relative, { access, useCache: false, ...credentialOptions() }).catch((e: unknown) => {
+        if (e instanceof Error && /not.?found|does not exist/i.test(e.name + e.message)) return null;
+        if (order.length > 1 && isAccessMismatch(e)) return null;
+        throw e;
+      });
+      if (result?.statusCode === 200 && result.stream) {
+        if (order.length > 1) learnedAccess = access;
+        return Buffer.from(await new Response(result.stream).arrayBuffer());
+      }
     }
   }
   return readLocal(localPath(relative, base));
@@ -54,13 +81,23 @@ export async function writeStored(
   if (isHosted()) {
     if (!usesBlobStorage()) throw new Error(BLOB_MISSING_ERROR);
     const { put } = await blob();
-    await put(relative, bytes, {
-      access: blobAccess(),
-      addRandomSuffix: false,
-      allowOverwrite: true,
-      contentType,
-      cacheControlMaxAge: 60,
-    });
+    const order = accessOrder();
+    for (const [index, access] of order.entries()) {
+      try {
+        await put(relative, bytes, {
+          access,
+          addRandomSuffix: false,
+          allowOverwrite: true,
+          contentType,
+          cacheControlMaxAge: 60,
+          ...credentialOptions(),
+        });
+        learnedAccess = access;
+        return;
+      } catch (e) {
+        if (index === order.length - 1 || !isAccessMismatch(e)) throw e;
+      }
+    }
     return;
   }
   const file = localPath(relative, base);

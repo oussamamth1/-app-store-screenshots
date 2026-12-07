@@ -319,7 +319,8 @@ Steps:
 
 Notes:
 
-- Create the Blob store as **private** (the default here). If you made a public store, add `BLOB_ACCESS=public`.
+- Public and private Blob stores both work: the editor detects which one it is (set `BLOB_ACCESS=public|private` to skip detection). Private keeps your screenshots behind the password.
+- Both ways Vercel connects a store work, a read-write token (`BLOB_READ_WRITE_TOKEN`) or a store id with automatic login (`BLOB_STORE_ID`), including a custom variable prefix chosen when connecting.
 - Vercel limits request bodies to 4.5 MB. Large screenshot PNGs are re-encoded as high-quality JPEG automatically when that limit is hit; very large imported fonts may be refused.
 - One deployment holds one deck. Use a separate Vercel project per app, or keep working locally for multiple apps.
 - To try hosted mode locally: `EDITOR_HOSTED=1 EDITOR_PASSWORD=… BLOB_READ_WRITE_TOKEN=… bun run build && bun run start`.
