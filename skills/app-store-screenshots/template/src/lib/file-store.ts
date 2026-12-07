@@ -21,8 +21,23 @@ function accessOrder(): Access[] {
   return pinned ? [pinned] : ["private", "public"];
 }
 
+// Asking a public store for a private file (or the reverse) fails with an
+// access error, a 401/403, or a host that doesn't resolve; all mean "try the other".
 function isAccessMismatch(e: unknown): boolean {
-  return e instanceof Error && /(access|public|private)/i.test(e.message);
+  if (!(e instanceof Error)) return false;
+  const text = `${e.message} ${String((e as { cause?: unknown }).cause ?? "")}`;
+  return /(access|public|private|forbidden|unauthori[sz]ed|\b40[13]\b|fetch failed|ENOTFOUND)/i.test(text);
+}
+
+/** Public blobs are served through a CDN that caches them for a minute. A
+ * unique query string reads the latest copy, so a save is visible to the
+ * next load (and to the next save's revision check). */
+function freshPublicUrl(pathname: string, credentials: { token: string } | { storeId: string }): string {
+  const raw = "storeId" in credentials ? credentials.storeId : credentials.token.split("_")[3] || "";
+  const storeId = raw.replace(/^store_/, "").toLowerCase();
+  if (!storeId) return pathname;
+  const encoded = pathname.split("/").map(encodeURIComponent).join("/");
+  return `https://${storeId}.public.blob.vercel-storage.com/${encoded}?v=${Date.now()}${Math.random().toString(36).slice(2, 8)}`;
 }
 
 /** Token or store id, passed explicitly so prefixed variable names work too. */
@@ -59,7 +74,9 @@ export async function readStored(relative: string, base: "root" | "public", pref
     const order = accessOrder();
     for (const access of order) {
       // useCache:false reads origin storage: a save is visible to the next load immediately.
-      const result = await get(prefix + relative, { access, useCache: false, ...credentialOptions() }).catch((e: unknown) => {
+      const credentials = credentialOptions();
+      const target = access === "public" ? freshPublicUrl(prefix + relative, credentials) : prefix + relative;
+      const result = await get(target, { access, useCache: false, ...credentials }).catch((e: unknown) => {
         if (e instanceof Error && /not.?found|does not exist/i.test(e.name + e.message)) return null;
         if (order.length > 1 && isAccessMismatch(e)) return null;
         throw e;
