@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { ownerPrefix } from "@/lib/accounts";
 import { saveAsset } from "@/lib/asset-files";
 import { rejectCrossSiteWrite } from "@/lib/request-guard";
 import type { ImportedFont } from "@/lib/types";
@@ -56,6 +57,8 @@ export async function POST(req: Request) {
   if (blocked) {
     return NextResponse.json({ ok: false, error: blocked.error }, { status: blocked.status });
   }
+  const owner = await ownerPrefix();
+  if (owner.response) return owner.response;
   const input = await readJsonBody(req, UPLOADED_ASSETS.font.maxRequestBytes);
   if (input.response) return input.response;
   const body = input.value as { data?: unknown } | null;
@@ -77,7 +80,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    const font: ImportedFont = { src: await saveAsset("font", bytes, FONT_EXTENSION[format]), format };
+    const font: ImportedFont = { src: await saveAsset("font", bytes, FONT_EXTENSION[format], owner.prefix), format };
     return NextResponse.json({ ok: true, font });
   } catch (e) {
     return NextResponse.json(

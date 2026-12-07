@@ -2,6 +2,7 @@
 import * as React from "react";
 import { AlertTriangle, Check, Cloud, Download, FlaskConical, Redo2, RotateCcw, Undo2, UnfoldHorizontal, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AccountButton } from "./account-button";
 import {
   Dialog,
   DialogContent,
@@ -310,6 +311,7 @@ export function Toolbar(props: Props) {
           <Download className="h-4 w-4" />
           {props.exporting ? `Exporting ${props.exporting}` : "Export bundle"}
         </Button>
+        <AccountButton />
       </div>
 
       <Dialog open={resetOpen} onOpenChange={setResetOpen}>

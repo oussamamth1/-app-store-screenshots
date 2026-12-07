@@ -11,10 +11,16 @@ const COALESCE_MS = 500;
 // Debounce file/localStorage writes — frequent enough to feel instant, infrequent enough not to thrash disk.
 const SAVE_DEBOUNCE_MS = 600;
 
+/** One cache per signed-in user (the layout sets editor-owner when accounts are on). */
+function cacheKey(): string {
+  const owner = typeof document === "undefined" ? null : document.querySelector('meta[name="editor-owner"]')?.getAttribute("content");
+  return owner ? `${STORAGE_KEY}:${owner}` : STORAGE_KEY;
+}
+
 function loadFromLocalStorage(): ProjectState | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(cacheKey());
     if (!raw) return null;
     return normalizeProject(JSON.parse(raw) as Partial<ProjectState>);
   } catch {
@@ -41,7 +47,7 @@ async function loadFromFile(): Promise<
 function saveToLocalStorage(state: ProjectState): { ok: true } | { ok: false; error: string } {
   if (typeof window === "undefined") return { ok: true };
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    window.localStorage.setItem(cacheKey(), JSON.stringify(state));
     return { ok: true };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import sharp from "sharp";
+import { ownerPrefix } from "@/lib/accounts";
 import { saveAsset } from "@/lib/asset-files";
 import { rejectCrossSiteWrite, sniffImageType } from "@/lib/request-guard";
 import { decodeBase64, readJsonBody } from "@/lib/request-body";
@@ -65,7 +66,9 @@ export async function POST(req: Request) {
   }
 
   try {
-    return NextResponse.json({ ok: true, path: await saveAsset("image", parsed.bytes, ext) });
+    const owner = await ownerPrefix();
+    if (owner.response) return owner.response;
+    return NextResponse.json({ ok: true, path: await saveAsset("image", parsed.bytes, ext, owner.prefix) });
   } catch (e) {
     return NextResponse.json(
       { ok: false, error: e instanceof Error ? e.message : String(e) },

@@ -49,15 +49,17 @@ async function readLocal(file: string): Promise<Buffer | null> {
   }
 }
 
-/** Reads a stored file, or null when it doesn't exist. Hosted reads fall back
- * to the deployed copy, so a deck committed to the repo is the starting point. */
-export async function readStored(relative: string, base: "root" | "public"): Promise<Buffer | null> {
+/** Reads a stored file, or null when it doesn't exist. `prefix` is the
+ * signed-in user's folder ("" without accounts). Reads fall back to the
+ * deployed, unprefixed copy, so a deck committed to the repo is every new
+ * user's starting point. */
+export async function readStored(relative: string, base: "root" | "public", prefix = ""): Promise<Buffer | null> {
   if (usesBlobStorage()) {
     const { get } = await blob();
     const order = accessOrder();
     for (const access of order) {
       // useCache:false reads origin storage: a save is visible to the next load immediately.
-      const result = await get(relative, { access, useCache: false, ...credentialOptions() }).catch((e: unknown) => {
+      const result = await get(prefix + relative, { access, useCache: false, ...credentialOptions() }).catch((e: unknown) => {
         if (e instanceof Error && /not.?found|does not exist/i.test(e.name + e.message)) return null;
         if (order.length > 1 && isAccessMismatch(e)) return null;
         throw e;
@@ -68,7 +70,7 @@ export async function readStored(relative: string, base: "root" | "public"): Pro
       }
     }
   }
-  return readLocal(localPath(relative, base));
+  return (prefix ? await readLocal(localPath(prefix + relative, base)) : null) ?? readLocal(localPath(relative, base));
 }
 
 /** Writes a file atomically: readers see the previous complete file or the new one. */
@@ -77,7 +79,9 @@ export async function writeStored(
   base: "root" | "public",
   bytes: Buffer | string,
   contentType: string,
+  prefix = "",
 ): Promise<void> {
+  relative = prefix + relative;
   if (isHosted()) {
     if (!usesBlobStorage()) throw new Error(BLOB_MISSING_ERROR);
     const { put } = await blob();

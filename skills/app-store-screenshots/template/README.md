@@ -188,7 +188,7 @@ The toolbar arrows, `⌘Z` / `Ctrl+Z` and `⇧⌘Z` / `Ctrl+Shift+Z` (or `Ctrl+Y
 
 ## Local API contract
 
-When deployed to Vercel (or with `EDITOR_HOSTED=1`), the same routes read and write Vercel Blob instead of the project folder, the localhost-only Host check is replaced by the `EDITOR_PASSWORD` Basic-auth gate in `src/proxy.ts` (same-origin checks still apply), and the adb routes report no device. See "Deploy to Vercel" in the repository README.
+When deployed to Vercel (or with `EDITOR_HOSTED=1`), the same routes read and write Vercel Blob instead of the project folder, the localhost-only Host check is replaced by the `EDITOR_PASSWORD` Basic-auth gate in `src/proxy.ts` (same-origin checks still apply), and the adb routes report no device. With Clerk keys set (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` + `CLERK_SECRET_KEY`), every route requires a signed-in user and storage paths are prefixed with `users/<userId>/` (`src/lib/accounts.ts`); asset URLs stay the same. See "Deploy to Vercel" in the repository README.
 
 These routes are for a local editor running in one server process. They have no authentication for remote hosting. `bun dev` and `bun start` listen on `127.0.0.1` only, and write routes reject any request whose `Host` is not `localhost`, `127.0.0.1` or `[::1]` (this also blocks DNS-rebinding pages). Browser writes must come from the same origin and use `Content-Type: application/json`; headerless scripts on this machine still work.
 

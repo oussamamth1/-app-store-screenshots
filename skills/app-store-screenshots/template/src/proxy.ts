@@ -1,10 +1,22 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { clerkMiddleware } from "@clerk/nextjs/server";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { isHosted } from "@/lib/hosting";
 
 // A hosted editor can overwrite the deck and store uploads, so it is never
-// served without a password. Locally (127.0.0.1 only) nothing changes.
-// Set EDITOR_PASSWORD in the Vercel project; the browser asks for it once
-// (any username). EDITOR_PASSWORD also works locally if you want it.
+// served to anonymous visitors. Two ways to lock it:
+// - Accounts (Clerk keys set): visitors sign up / sign in, each user gets
+//   their own deck. Signed-out page visits go to Clerk's sign-in page.
+// - EDITOR_PASSWORD: one shared password and deck (browser login box, any
+//   username). Also works locally if you want it.
+// Locally (127.0.0.1 only) with neither, nothing changes.
+
+const accounts = clerkMiddleware(async (auth) => {
+  await auth.protect();
+});
+
+function accountsEnabled() {
+  return !!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && !!process.env.CLERK_SECRET_KEY;
+}
 
 function safeEqual(a: string, b: string): boolean {
   // Compare every character so the response time doesn't leak the match length.
@@ -28,12 +40,13 @@ function suppliedPassword(req: NextRequest): string | null {
   }
 }
 
-export function proxy(req: NextRequest) {
+export function proxy(req: NextRequest, event: NextFetchEvent) {
+  if (accountsEnabled()) return accounts(req, event);
   const password = process.env.EDITOR_PASSWORD;
   if (!password) {
     if (!isHosted()) return NextResponse.next();
     return new NextResponse(
-      "This screenshot editor is locked: set an EDITOR_PASSWORD environment variable in your Vercel project, then redeploy.",
+      "This screenshot editor is locked: connect Clerk (accounts) or set an EDITOR_PASSWORD environment variable in your Vercel project, then redeploy.",
       { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } },
     );
   }
@@ -49,6 +62,7 @@ export function proxy(req: NextRequest) {
 }
 
 export const config = {
-  // Everything, including uploads and API routes; only Next's own build assets are skipped.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  // Everything, including uploads and API routes; only Next's own build assets
+  // are skipped. /__clerk is Clerk's proxy path, which must reach Clerk.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)", "/(api|trpc)(.*)", "/__clerk/(.*)"],
 };

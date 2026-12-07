@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { AdbUnavailableError, captureScreen, listDevices } from "@/lib/adb";
+import { ownerPrefix } from "@/lib/accounts";
 import { saveAsset } from "@/lib/asset-files";
 import { isHosted } from "@/lib/hosting";
 import { isLoopbackAuthority, rejectCrossSiteWrite, sniffImageType } from "@/lib/request-guard";
@@ -40,6 +41,8 @@ export async function POST(req: Request) {
   if (blocked) {
     return NextResponse.json({ ok: false, error: blocked.error }, { status: blocked.status });
   }
+  const owner = await ownerPrefix();
+  if (owner.response) return owner.response;
   const input = await readJsonBody(req, 4096);
   if (input.response) return input.response;
   const body = (input.value || {}) as { serial?: unknown; cleanStatusBar?: unknown };
@@ -69,7 +72,7 @@ export async function POST(req: Request) {
     // Store opaque RGB: the stores reject alpha, and so does the export pipeline.
     const png = await sharp(raw).flatten({ background: "#000000" }).removeAlpha().png().toBuffer();
     const { width, height } = await sharp(png).metadata();
-    return NextResponse.json({ ok: true, path: await saveAsset("image", png, "png"), width, height, serial });
+    return NextResponse.json({ ok: true, path: await saveAsset("image", png, "png", owner.prefix), width, height, serial });
   } catch (e) {
     if (e instanceof AdbUnavailableError) {
       return NextResponse.json({ ok: false, error: e.message }, { status: 501 });

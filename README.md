@@ -317,6 +317,17 @@ Steps:
 4. In the new project, go to **Storage → Create → Blob**, create a store and connect it to the project. Vercel adds `BLOB_READ_WRITE_TOKEN` for you. Then **Deployments → ⋯ → Redeploy**.
 5. Open the deployment URL and sign in with the password (the username can be anything).
 
+### User accounts (each user gets their own deck)
+
+Instead of one shared password, you can let people sign up. Each account gets its own deck, screenshots and fonts (stored under `users/<id>/` in Blob), and nobody sees anyone else's work. New accounts start from the deck committed to the repo.
+
+1. Create a free application at [clerk.com](https://clerk.com) and choose the sign-in methods you want (email, Google…).
+2. In Clerk, open **API Keys** and copy the two keys.
+3. In Vercel, under **Settings → Environment Variables**, add `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`. You can also install Clerk from the Vercel Marketplace, which adds them for you. Then redeploy.
+4. Visitors now see Clerk's sign-up / sign-in page. The avatar at the right of the toolbar has account settings and sign-out.
+
+With both Clerk keys set, `EDITOR_PASSWORD` is ignored. For production, switch the Clerk app to a production instance and add your domain in Clerk.
+
 Notes:
 
 - Public and private Blob stores both work: the editor detects which one it is (set `BLOB_ACCESS=public|private` to skip detection). Private keeps your screenshots behind the password.

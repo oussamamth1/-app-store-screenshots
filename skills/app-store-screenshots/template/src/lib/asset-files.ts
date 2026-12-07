@@ -9,28 +9,29 @@ import { isHosted } from "./hosting";
 import { ASSET_FILENAME, UPLOADED_ASSETS, assetUrl, type AssetKind } from "./uploaded-assets";
 
 /** Store `bytes` under a content-hash name and return its public URL. */
-export async function saveAsset(kind: AssetKind, bytes: Buffer, ext: string): Promise<string> {
+/** `prefix` is the signed-in user's storage folder ("" without accounts). */
+export async function saveAsset(kind: AssetKind, bytes: Buffer, ext: string, prefix = ""): Promise<string> {
   const { dir, types } = UPLOADED_ASSETS[kind];
   const filename = `${createHash("sha1").update(bytes).digest("hex").slice(0, 16)}.${ext}`;
   // A concurrent upload/GET must never see a partially written asset.
-  await writeStored(`${dir}/${filename}`, "public", bytes, (types as Record<string, string>)[ext] || "application/octet-stream");
+  await writeStored(`${dir}/${filename}`, "public", bytes, (types as Record<string, string>)[ext] || "application/octet-stream", prefix);
   return assetUrl(kind, filename);
 }
 
 /** Next's production public-file index excludes uploads created after startup, so they are served here. */
-export async function serveAsset(kind: AssetKind, filename: string) {
+export async function serveAsset(kind: AssetKind, filename: string, prefix = "") {
   const { dir, types } = UPLOADED_ASSETS[kind];
   const match = ASSET_FILENAME.exec(filename);
   if (!match || !Object.hasOwn(types, match[1])) return new NextResponse(null, { status: 404 });
-  return servePublicFile(path.posix.join(dir, filename), types[match[1]], true);
+  return servePublicFile(path.posix.join(dir, filename), types[match[1]], true, prefix);
 }
 
 /** A file under public/, served with immutable caching (its URL changes when
  * its content does). `uploaded` files are read from Blob first when hosted. */
-export async function servePublicFile(relativePath: string, contentType: string, uploaded = false) {
+export async function servePublicFile(relativePath: string, contentType: string, uploaded = false, prefix = "") {
   try {
     const bytes = uploaded
-      ? await readStored(relativePath, "public")
+      ? await readStored(relativePath, "public", prefix)
       : await fs.readFile(path.join(/*turbopackIgnore: true*/ process.cwd(), "public", relativePath)).catch((e: NodeJS.ErrnoException) => {
           if (e.code === "ENOENT") return null;
           throw e;
