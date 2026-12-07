@@ -1,3 +1,5 @@
+import { isHosted } from "./hosting";
+
 /** Disk writes require JSON, a loopback Host and the editor's own origin.
  * Headerless CLI requests to localhost remain supported. The dev server also
  * binds to 127.0.0.1 (package.json), so other machines cannot connect at all. */
@@ -18,8 +20,10 @@ export function rejectCrossSiteWrite(req: Request): GuardFailure | null {
   // 2. The request must be addressed to this machine. A DNS-rebinding page
   //    controls both Host and Origin, so comparing them to each other is not
   //    enough: the hostname itself has to be loopback.
+  //    Hosted deployments (see lib/hosting.ts) are protected by the editor
+  //    password in src/proxy.ts instead, and keep the same-origin checks below.
   const host = req.headers.get("host");
-  if (!host || !isLoopbackAuthority(host)) {
+  if (!isHosted() && (!host || !isLoopbackAuthority(host))) {
     return { error: "Writes are only accepted on localhost", status: 403 };
   }
 

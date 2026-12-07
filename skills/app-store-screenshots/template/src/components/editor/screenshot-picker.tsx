@@ -17,7 +17,26 @@ type Props = {
 };
 
 const { types, maxBytes, maxPixels } = UPLOADED_ASSETS.image;
-class UploadRejectedError extends Error {}
+class UploadRejectedError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+/** Re-encode as JPEG. Hosts like Vercel cap request bodies (4.5 MB), which a
+ * full-resolution phone PNG can exceed once base64-encoded. */
+async function asJpeg(dataUrl: string, quality = 0.92): Promise<string> {
+  const image = new Image();
+  image.src = dataUrl;
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas unavailable");
+  ctx.fillStyle = "#000"; // stores reject alpha anyway
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(image, 0, 0);
+  return canvas.toDataURL("image/jpeg", quality);
+}
 
 async function uploadDataUrl(dataUrl: string): Promise<string | null> {
   try {
@@ -29,7 +48,7 @@ async function uploadDataUrl(dataUrl: string): Promise<string | null> {
     });
     if (resp.status >= 400 && resp.status < 500 && resp.status !== 404) {
       const error = await resp.json().catch(() => ({}));
-      throw new UploadRejectedError(error.error || "Image upload was rejected");
+      throw new UploadRejectedError(error.error || "Image upload was rejected", resp.status);
     }
     if (!resp.ok) return null;
     const json = (await resp.json()) as { ok: boolean; path?: string };
@@ -89,7 +108,15 @@ export function ScreenshotPicker({ label, value, locale, onChange, allowDeviceCa
     // to the inline data URI — still works in the current session.
     setUploading(true);
     let uploadedPath: string | null;
-    try { uploadedPath = await uploadDataUrl(dataUrl); }
+    try {
+      try { uploadedPath = await uploadDataUrl(dataUrl); }
+      catch (error) {
+        if (!(error instanceof UploadRejectedError && error.status === 413 && !dataUrl.startsWith("data:image/jpeg"))) throw error;
+        dataUrl = await asJpeg(dataUrl);
+        if (request !== requestId.current) return;
+        uploadedPath = await uploadDataUrl(dataUrl);
+      }
+    }
     catch (error) {
       if (request === requestId.current) {
         setUploading(false);

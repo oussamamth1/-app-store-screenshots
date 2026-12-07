@@ -300,6 +300,30 @@ For headlines, `skills/app-store-screenshots/copy-ideas.md` has formulas per sli
 - Node.js 20.9+
 - One of bun, pnpm, yarn, or npm
 
+## Deploy to Vercel (optional)
+
+The editor normally runs on your own computer. You can also host it on Vercel to edit and export from any browser. When it runs on Vercel it switches automatically to hosted mode:
+
+- The deck (`app-store-screenshots.json`) and uploaded screenshots and fonts are stored in **Vercel Blob** instead of the project folder. Until the first save, the deck committed to the repo is shown.
+- Every page and API route asks for a password (`EDITOR_PASSWORD`, any username). Without it, the deployment refuses to serve anything.
+- The **Phone** (adb) button is hidden, because the server has no phone attached.
+- Export to PNG/zip works the same, since it runs in the browser.
+
+Steps:
+
+1. On vercel.com: **Add New → Project**, then import this repository.
+2. Set **Root Directory** to `skills/app-store-screenshots/template`. Leave the framework (Next.js) and build settings as detected.
+3. Under **Environment Variables**, add `EDITOR_PASSWORD` with a password of your choice. Then click **Deploy**.
+4. In the new project, go to **Storage → Create → Blob**, create a store and connect it to the project. Vercel adds `BLOB_READ_WRITE_TOKEN` for you. Then **Deployments → ⋯ → Redeploy**.
+5. Open the deployment URL and sign in with the password (the username can be anything).
+
+Notes:
+
+- Create the Blob store as **private** (the default here). If you made a public store, add `BLOB_ACCESS=public`.
+- Vercel limits request bodies to 4.5 MB. Large screenshot PNGs are re-encoded as high-quality JPEG automatically when that limit is hit; very large imported fonts may be refused.
+- One deployment holds one deck. Use a separate Vercel project per app, or keep working locally for multiple apps.
+- To try hosted mode locally: `EDITOR_HOSTED=1 EDITOR_PASSWORD=… BLOB_READ_WRITE_TOKEN=… bun run build && bun run start`.
+
 ## Contributing
 
 Contributions are welcome, especially around export reliability, screenshot design guidance, migrations, and cross-agent compatibility. Start with `CONTRIBUTING.md`.

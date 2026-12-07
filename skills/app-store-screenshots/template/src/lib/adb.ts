@@ -15,7 +15,7 @@ function adbPath(): string {
   const exe = process.platform === "win32" ? "adb.exe" : "adb";
   for (const sdk of [process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT]) {
     if (!sdk) continue;
-    const candidate = path.join(sdk, "platform-tools", exe);
+    const candidate = path.join(/*turbopackIgnore: true*/ sdk, "platform-tools", exe);
     if (existsSync(candidate)) return candidate;
   }
   return "adb";
@@ -24,7 +24,7 @@ function adbPath(): string {
 function run(args: string[], options: { binary?: boolean; timeout?: number } = {}): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     execFile(
-      adbPath(),
+      /*turbopackIgnore: true*/ adbPath(),
       args,
       { encoding: "buffer", maxBuffer: MAX_SCREENCAP_BYTES, timeout: options.timeout ?? 15000, windowsHide: true },
       (error, stdout, stderr) => {

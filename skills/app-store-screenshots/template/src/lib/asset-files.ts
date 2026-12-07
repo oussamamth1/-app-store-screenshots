@@ -1,44 +1,19 @@
-// Server side of uploaded assets: writing them under public/ and serving them.
-import { createHash, randomUUID } from "node:crypto";
+// Server side of uploaded assets: storing them (public/ locally, Vercel Blob
+// when hosted) and serving them from the same URLs in both cases.
+import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { NextResponse } from "next/server";
+import { readStored, writeStored } from "./file-store";
+import { isHosted } from "./hosting";
 import { ASSET_FILENAME, UPLOADED_ASSETS, assetUrl, type AssetKind } from "./uploaded-assets";
-
-async function sameBytes(file: string, bytes: Buffer): Promise<boolean> {
-  // The winning writer may still be mid-rename; give it a moment.
-  for (let attempt = 0; attempt < 5; attempt++) {
-    try {
-      return (await fs.readFile(file)).equals(bytes);
-    } catch {
-      await new Promise((r) => setTimeout(r, 50));
-    }
-  }
-  return false;
-}
 
 /** Store `bytes` under a content-hash name and return its public URL. */
 export async function saveAsset(kind: AssetKind, bytes: Buffer, ext: string): Promise<string> {
+  const { dir, types } = UPLOADED_ASSETS[kind];
   const filename = `${createHash("sha1").update(bytes).digest("hex").slice(0, 16)}.${ext}`;
-  const dir = path.join(process.cwd(), "public", UPLOADED_ASSETS[kind].dir);
-  await fs.mkdir(dir, { recursive: true });
   // A concurrent upload/GET must never see a partially written asset.
-  const file = path.join(dir, filename);
-  const temporary = `${file}.${randomUUID()}.tmp`;
-  try {
-    await fs.writeFile(temporary, bytes);
-    try {
-      await fs.rename(temporary, file);
-    } catch (e) {
-      // Windows refuses to rename onto a file another identical upload just
-      // created or still has open (EPERM/EACCES/EBUSY). The name is a content
-      // hash, so an existing file already holds these exact bytes.
-      const code = (e as NodeJS.ErrnoException).code;
-      if (!(code && ["EPERM", "EACCES", "EBUSY", "EEXIST"].includes(code) && (await sameBytes(file, bytes)))) throw e;
-    }
-  } finally {
-    await fs.unlink(temporary).catch(() => undefined);
-  }
+  await writeStored(`${dir}/${filename}`, "public", bytes, (types as Record<string, string>)[ext] || "application/octet-stream");
   return assetUrl(kind, filename);
 }
 
@@ -47,21 +22,28 @@ export async function serveAsset(kind: AssetKind, filename: string) {
   const { dir, types } = UPLOADED_ASSETS[kind];
   const match = ASSET_FILENAME.exec(filename);
   if (!match || !Object.hasOwn(types, match[1])) return new NextResponse(null, { status: 404 });
-  return servePublicFile(path.join(dir, filename), types[match[1]]);
+  return servePublicFile(path.posix.join(dir, filename), types[match[1]], true);
 }
 
-/** A file under public/, served with immutable caching (its URL changes when its content does). */
-export async function servePublicFile(relativePath: string, contentType: string) {
+/** A file under public/, served with immutable caching (its URL changes when
+ * its content does). `uploaded` files are read from Blob first when hosted. */
+export async function servePublicFile(relativePath: string, contentType: string, uploaded = false) {
   try {
-    const bytes = await fs.readFile(path.join(process.cwd(), "public", relativePath));
+    const bytes = uploaded
+      ? await readStored(relativePath, "public")
+      : await fs.readFile(path.join(/*turbopackIgnore: true*/ process.cwd(), "public", relativePath)).catch((e: NodeJS.ErrnoException) => {
+          if (e.code === "ENOENT") return null;
+          throw e;
+        });
+    if (!bytes) return new NextResponse(null, { status: 404 });
     return new NextResponse(new Uint8Array(bytes), { headers: {
       "Content-Type": contentType,
       "Content-Length": String(bytes.length),
-      "Cache-Control": "public, max-age=31536000, immutable",
+      // Hosted uploads sit behind the editor password: keep them out of shared caches.
+      "Cache-Control": `${isHosted() ? "private" : "public"}, max-age=31536000, immutable`,
       "X-Content-Type-Options": "nosniff",
     } });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return new NextResponse(null, { status: 404 });
+  } catch {
     return NextResponse.json({ ok: false, error: "Asset could not be read" }, { status: 500 });
   }
 }

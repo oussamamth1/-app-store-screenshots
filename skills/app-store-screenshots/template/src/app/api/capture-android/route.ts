@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { AdbUnavailableError, captureScreen, listDevices } from "@/lib/adb";
 import { saveAsset } from "@/lib/asset-files";
+import { isHosted } from "@/lib/hosting";
 import { isLoopbackAuthority, rejectCrossSiteWrite, sniffImageType } from "@/lib/request-guard";
 import { readJsonBody } from "@/lib/request-body";
 
@@ -9,6 +10,8 @@ export const dynamic = "force-dynamic";
 
 /** Connected Android devices, or `adb: false` when adb isn't installed. */
 export async function GET(req: Request) {
+  // A hosted server has no phone attached: report no adb so the button stays hidden.
+  if (isHosted()) return NextResponse.json({ ok: true, adb: false, devices: [] });
   // Device serials and models are only for the local editor.
   if (!isLoopbackAuthority(req.headers.get("host") || "")) {
     return NextResponse.json({ ok: false, error: "Only available on localhost" }, { status: 403 });
@@ -29,6 +32,9 @@ export async function GET(req: Request) {
  * only connected device is used; with several, the caller must pick one.
  */
 export async function POST(req: Request) {
+  if (isHosted()) {
+    return NextResponse.json({ ok: false, error: "Phone capture only works when the editor runs on your own computer." }, { status: 404 });
+  }
   // This route WRITES A FILE to disk. See lib/request-guard.ts.
   const blocked = rejectCrossSiteWrite(req);
   if (blocked) {
