@@ -168,7 +168,7 @@ The template README inside `skills/app-store-screenshots/template/README.md` doc
 
 ## Editor Workflow
 
-1. Capture real app screenshots from a simulator, emulator, or device.
+1. Capture real app screenshots from a simulator, emulator, or device. For Android (native, Flutter, React Native) you can skip this: plug the phone in with USB debugging on and use the **Phone** button next to any screenshot field to capture its current screen over `adb`.
 2. Ask your agent to scaffold or migrate the screenshot project.
 3. Run the dev server and open the editor.
 4. Use the sidebar to organize screens and the inspector to edit copy, layouts, screenshots, and elements.

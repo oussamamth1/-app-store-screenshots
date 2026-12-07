@@ -277,7 +277,7 @@ export function Inspector({
         {isFeatureGraphic && (
           <div className="space-y-1.5">
             <Label className="text-xs">App icon</Label>
-            <ScreenshotPicker label="Icon (shared by every banner)" value={appIcon || ""} onChange={onAppIconChange} />
+            <ScreenshotPicker label="Icon (shared by every banner)" value={appIcon || ""} onChange={onAppIconChange} allowDeviceCapture={false} />
             <p className="text-[11px] leading-relaxed text-muted-foreground">
               Shows app icon + name + tagline. Leave the icon blank to use the app&apos;s initial. Name is set in the toolbar.
             </p>

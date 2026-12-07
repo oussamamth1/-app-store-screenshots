@@ -5,12 +5,15 @@ import { Button } from "@/components/ui/button";
 import { didFail, img, readAsDataUrl, setImage } from "@/lib/image-cache";
 import { resolveScreenshot } from "@/lib/locale";
 import { UPLOADED_ASSETS, UPLOAD_ERRORS } from "@/lib/uploaded-assets";
+import { DeviceCaptureButton } from "./device-capture-button";
 
 type Props = {
   label: string;
   value: string;
   locale?: string;
   onChange: (v: string) => void;
+  /** Show the "Phone" (adb capture) button. Off for icons. */
+  allowDeviceCapture?: boolean;
 };
 
 const { types, maxBytes, maxPixels } = UPLOADED_ASSETS.image;
@@ -37,7 +40,7 @@ async function uploadDataUrl(dataUrl: string): Promise<string | null> {
   }
 }
 
-export function ScreenshotPicker({ label, value, locale, onChange }: Props) {
+export function ScreenshotPicker({ label, value, locale, onChange, allowDeviceCapture = true }: Props) {
   const requestId = React.useRef(0);
   React.useEffect(() => () => { requestId.current += 1; }, []);
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -181,6 +184,20 @@ export function ScreenshotPicker({ label, value, locale, onChange }: Props) {
           <Upload className="h-3.5 w-3.5" />
           Pick
         </Button>
+        {allowDeviceCapture && <DeviceCaptureButton
+          onBusy={(busy) => {
+            if (busy) {
+              requestId.current += 1;
+              setError(null);
+            }
+            setUploading(busy);
+          }}
+          onError={setError}
+          onCaptured={(path, size) => {
+            setImage(path, path, size.w && size.h ? size : undefined);
+            onChange(path);
+          }}
+        />}
         {hasValue && (
           <Button
             type="button"

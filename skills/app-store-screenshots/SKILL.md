@@ -377,7 +377,8 @@ Ask the user these. Do not proceed until you have answers:
      npx skills add ParthJadhav/ios-marketing-capture
      ```
      Then have them run that skill first to generate the screenshots before continuing here.
-   - If **no** and the app is **not iOS + Swift** (e.g. Android, React Native, Flutter, web): the capture skill won't work — the user needs to capture screenshots manually (simulator/device screenshots) before continuing.
+   - If **no** and the app runs on **Android** (native, Flutter, React Native…): they don't need to capture anything up front. Scaffold the editor, then tell them to plug in the phone (or start an emulator) with USB debugging on and use the **Phone** button next to each screenshot field. It captures the device's current screen over `adb` into `public/screenshots/uploaded/`, as opaque RGB PNG. Its **Clean status bar** option switches on Android's System UI demo mode (9:41, full battery and signal, no notification icons) for the capture; Pixel and stock-Android builds honour it, some OEM skins (Samsung One UI) ignore it. The button only appears when `adb` is found (`$ADB`, `$ANDROID_HOME/platform-tools`, or `PATH`).
+   - If **no** and the app is web-only, or iOS but not Swift with no Android build: the user needs to capture screenshots manually (simulator/device screenshots) before continuing.
 2. **App icon** — "Where is your app icon PNG?"
 3. **App name** — "What's the app called?"
 4. **Feature list** — "List your app's features in priority order. What's the #1 thing your app does?"

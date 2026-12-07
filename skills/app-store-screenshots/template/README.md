@@ -188,11 +188,12 @@ The toolbar arrows, `⌘Z` / `Ctrl+Z` and `⇧⌘Z` / `Ctrl+Shift+Z` (or `Ctrl+Y
 
 ## Local API contract
 
-These routes are for a local editor running in one server process. They have no authentication for remote hosting. Browser writes must come from the same origin and use `Content-Type: application/json`; headerless scripts still work.
+These routes are for a local editor running in one server process. They have no authentication for remote hosting. `bun dev` and `bun start` listen on `127.0.0.1` only, and write routes reject any request whose `Host` is not `localhost`, `127.0.0.1` or `[::1]` (this also blocks DNS-rebinding pages). Browser writes must come from the same origin and use `Content-Type: application/json`; headerless scripts on this machine still work.
 
 - `GET /api/project` returns `{ ok, state }` and an `ETag` revision, including when the project file is missing.
 - `POST /api/project` accepts project JSON (64 MiB request limit). Send the last `ETag` as `If-Match` to reject stale writes with HTTP 412; success returns a new `ETag`. Scripts that omit `If-Match` intentionally keep unconditional replacement behavior. Unknown schema versions, unknown device decks, duplicate IDs, and malformed element data are rejected with HTTP 400.
 - `POST /api/upload` accepts `{ dataUrl }` for PNG/JPEG (8 MiB decoded file, 12 MiB request, 64 megapixels). It decodes the image before storing the original bytes. Rejected files keep the previous selection; unavailable endpoints can still fall back to inline images.
+- `GET /api/capture-android` returns `{ ok, adb, devices: [{ serial, model }] }` (`adb: false` when adb isn't installed). `POST /api/capture-android` accepts `{ serial?, cleanStatusBar? }`, captures that device's screen with `adb exec-out screencap -p`, flattens it to opaque RGB and stores it like an upload, returning `{ ok, path, width, height }`. Without `serial` it uses the only connected device. `cleanStatusBar` (default on) uses Android System UI demo mode for the capture and restores the real status bar afterwards.
 - `POST /api/upload-font` accepts `{ data }` containing base64 font bytes (16 MiB decoded file, 23 MiB request). Server validation checks the font container; the editor's browser additionally validates font decoding.
 
 Uploads are written atomically. Project and upload requests time out after 15 seconds in the editor; image preloads after 10 seconds. Export also stops with a retryable error if font loading takes longer than 15 seconds. Failed preloads can be retried on export, and failed or stalled PNG workers finish through the inline encoder.
