@@ -1,5 +1,6 @@
-/** Disk writes require JSON and the editor's own origin. Headerless CLI
- * requests remain supported; these checks do not provide network authentication. */
+/** Disk writes require JSON, a loopback Host and the editor's own origin.
+ * Headerless CLI requests to localhost remain supported. The dev server also
+ * binds to 127.0.0.1 (package.json), so other machines cannot connect at all. */
 export type GuardFailure = { error: string; status: number };
 
 /**
@@ -14,7 +15,15 @@ export function rejectCrossSiteWrite(req: Request): GuardFailure | null {
     return { error: "Content-Type must be application/json", status: 415 };
   }
 
-  // 2. Another local app (including a different port) is a different origin.
+  // 2. The request must be addressed to this machine. A DNS-rebinding page
+  //    controls both Host and Origin, so comparing them to each other is not
+  //    enough: the hostname itself has to be loopback.
+  const host = req.headers.get("host");
+  if (!host || !isLoopbackAuthority(host)) {
+    return { error: "Writes are only accepted on localhost", status: 403 };
+  }
+
+  // 3. Another local app (including a different port) is a different origin.
   const origin = req.headers.get("origin");
   // Next can canonicalize req.url to localhost even when the browser used
   // 127.0.0.1 or a LAN address. Host is the browser's actual request authority.
@@ -24,13 +33,25 @@ export function rejectCrossSiteWrite(req: Request): GuardFailure | null {
     return { error: "Cross-origin write rejected", status: 403 };
   }
 
-  // 3. Sec-Fetch-Site, when present, must not be cross-site.
+  // 4. Sec-Fetch-Site, when present, must not be cross-site.
   const site = req.headers.get("sec-fetch-site");
   if (site && site !== "same-origin" && site !== "none") {
     return { error: "Cross-site write rejected", status: 403 };
   }
 
   return null;
+}
+
+const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** True for `localhost`, `127.0.0.1` or `[::1]`, with or without a port.
+ * The port is not pinned: Next picks the next free one when 3000 is taken. */
+export function isLoopbackAuthority(authority: string): boolean {
+  try {
+    return LOOPBACK_HOSTNAMES.has(new URL(`http://${authority}`).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
 }
 
 /** Magic-byte sniff. Returns the real type, or null if it is neither. */

@@ -43,6 +43,20 @@ async function check(name, run) { await run(); console.log('PASS', name); passed
         assert.equal(response.status,200,host);
       }
     });
+    await check('write routes reject a non-loopback Host even when Origin matches it (DNS rebinding)', async () => {
+      const http = require('node:http');
+      const {port} = new URL(base);
+      const rawPost = (route, host) => new Promise((resolve, reject) => {
+        const req = http.request({hostname:'127.0.0.1', port, path:route, method:'POST', headers:{
+          host, origin:`http://${host}`, 'sec-fetch-site':'same-origin', 'content-type':'application/json'}}, res => { res.resume(); resolve(res.statusCode); });
+        req.on('error', reject); req.end('{}');
+      });
+      for (const route of ['/api/project','/api/upload','/api/upload-font']) {
+        for (const host of [`rebind.evil.example:${port}`, `192.168.1.20:${port}`, `localhost.evil.example:${port}`]) {
+          assert.equal(await rawPost(route, host), 403, `${route} ${host}`);
+        }
+      }
+    });
     await check('concurrent stale project writes conflict and preserve the winning state', async () => {
       const revision = (await fetch(projectURL)).headers.get('etag');
       assert.ok(revision);
