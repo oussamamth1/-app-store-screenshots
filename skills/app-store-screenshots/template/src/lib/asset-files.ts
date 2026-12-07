@@ -5,6 +5,18 @@ import path from "node:path";
 import { NextResponse } from "next/server";
 import { ASSET_FILENAME, UPLOADED_ASSETS, assetUrl, type AssetKind } from "./uploaded-assets";
 
+async function sameBytes(file: string, bytes: Buffer): Promise<boolean> {
+  // The winning writer may still be mid-rename; give it a moment.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      return (await fs.readFile(file)).equals(bytes);
+    } catch {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+  return false;
+}
+
 /** Store `bytes` under a content-hash name and return its public URL. */
 export async function saveAsset(kind: AssetKind, bytes: Buffer, ext: string): Promise<string> {
   const filename = `${createHash("sha1").update(bytes).digest("hex").slice(0, 16)}.${ext}`;
@@ -15,7 +27,15 @@ export async function saveAsset(kind: AssetKind, bytes: Buffer, ext: string): Pr
   const temporary = `${file}.${randomUUID()}.tmp`;
   try {
     await fs.writeFile(temporary, bytes);
-    await fs.rename(temporary, file);
+    try {
+      await fs.rename(temporary, file);
+    } catch (e) {
+      // Windows refuses to rename onto a file another identical upload just
+      // created or still has open (EPERM/EACCES/EBUSY). The name is a content
+      // hash, so an existing file already holds these exact bytes.
+      const code = (e as NodeJS.ErrnoException).code;
+      if (!(code && ["EPERM", "EACCES", "EBUSY", "EEXIST"].includes(code) && (await sameBytes(file, bytes)))) throw e;
+    }
   } finally {
     await fs.unlink(temporary).catch(() => undefined);
   }
