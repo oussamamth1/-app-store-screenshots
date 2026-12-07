@@ -2,7 +2,7 @@ import { isHosted } from "./hosting";
 
 /** Disk writes require JSON, a loopback Host and the editor's own origin.
  * Headerless CLI requests to localhost remain supported. The dev server also
- * binds to 127.0.0.1 (package.json), so other machines cannot connect at all. */
+ * binds to localhost (package.json), so other machines cannot connect at all. */
 export type GuardFailure = { error: string; status: number };
 
 /**

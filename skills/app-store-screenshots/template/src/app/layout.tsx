@@ -25,5 +25,5 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     </html>
   );
   // Only mount Clerk when it is configured, so the local editor never needs keys.
-  return accounts ? <ClerkProvider>{page}</ClerkProvider> : page;
+  return accounts ? <ClerkProvider signInUrl="/sign-in" signUpUrl="/sign-up">{page}</ClerkProvider> : page;
 }

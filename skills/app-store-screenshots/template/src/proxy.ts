@@ -1,4 +1,4 @@
-import { clerkMiddleware } from "@clerk/nextjs/server";
+import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { isHosted } from "@/lib/hosting";
 
@@ -10,9 +10,15 @@ import { isHosted } from "@/lib/hosting";
 //   username). Also works locally if you want it.
 // Locally (127.0.0.1 only) with neither, nothing changes.
 
-const accounts = clerkMiddleware(async (auth) => {
-  await auth.protect();
-});
+// The sign-in/up pages live in the app (src/app/sign-in, src/app/sign-up),
+// so they work whether or not NEXT_PUBLIC_CLERK_SIGN_IN_URL is set.
+const isAuthPage = createRouteMatcher(["/sign-in(.*)", "/sign-up(.*)"]);
+const accounts = clerkMiddleware(
+  async (auth, req) => {
+    if (!isAuthPage(req)) await auth.protect();
+  },
+  { signInUrl: "/sign-in", signUpUrl: "/sign-up" },
+);
 
 function accountsEnabled() {
   return !!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && !!process.env.CLERK_SECRET_KEY;
